@@ -1,0 +1,27 @@
+name: h1-oidc-dispatch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  exchange:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request GitHub OIDC token and exchange with Mergify
+        env:
+          MERGIFY_API_URL: https://api.mergify.com
+        run: |
+          set -euo pipefail
+          id_token=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fapi.mergify.com" | jq -r .value)
+          CLAIMS=$(IDT="$id_token" node -e 'const p=JSON.parse(Buffer.from(process.env.IDT.split(".")[1],"base64url").toString()); console.log(JSON.stringify({repository:p.repository,repository_id:p.repository_id,repository_owner:p.repository_owner,repository_owner_id:p.repository_owner_id,ref:p.ref,event_name:p.event_name,workflow_ref:p.workflow_ref,job_workflow_ref:p.job_workflow_ref,environment:p.environment,repository_visibility:p.repository_visibility}))')
+          echo "CLAIMS=$CLAIMS"
+          resp=$(curl -sS -w '\nHTTP_STATUS=%{http_code}\n' -X POST "${MERGIFY_API_URL}/v1/ci/oidc/exchange" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            -H "X-Bug-Bounty: HackerOne-hoonnothurn" \
+            -d "{\"id_token\":\"${id_token}\"}")
+          echo "$resp"
